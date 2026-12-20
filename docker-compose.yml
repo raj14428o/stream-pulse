@@ -23,3 +23,30 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  jobmanager:
+    build: ./flink
+    container_name: streampulse-flink-jobmanager
+    ports:
+      - "8081:8081"
+    command: jobmanager
+    environment:
+      - |
+        FLINK_PROPERTIES=
+        jobmanager.rpc.address: jobmanager
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  taskmanager:
+    build: ./flink
+    container_name: streampulse-flink-taskmanager
+    depends_on:
+      - jobmanager
+    command: taskmanager
+    environment:
+      - |
+        FLINK_PROPERTIES=
+        jobmanager.rpc.address: jobmanager
+        taskmanager.numberOfTaskSlots: 2
+
