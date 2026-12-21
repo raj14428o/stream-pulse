@@ -8,4 +8,4 @@ __pycache__/
 *.log
 checkpoints/
 savepoints/
-LEARNING.md
+
