@@ -1,0 +1,16 @@
+Quick note on naming first: DataStream API and keyBy() belong to Apache Flink (typically consuming from Apache Kafka), and KPUs (Kinesis Processing Units) are AWS Managed Service for Apache Flink’s billing and scaling unit.  
+In production, companies rarely tie their entire pipeline’s scaling to Kafka’s partition count or blindly double KPUs. Instead, they decouple the Kafka source from downstream compute so each stage scales for its actual bottleneck.  
+
+1. Decoupling parallelism from Kafka partitions
+Kafka partitions only cap the source operator, not the rest of your DataStream job:  
+Keep source parallelism ≤ Kafka partition count. Extra source subtasks get no partitions and can stall watermarks unless you configure WatermarkStrategy.withIdleness(...).  
+Scale downstream operators independently. Use per-operator .setParallelism(n) (or rebalance() for stateless work) after the source so heavy parsing, enrichment, or windowing runs at much higher parallelism than the Kafka topic’s partition count.  
+Handle I/O without adding subtasks. When a job waits on databases, Redis, or HTTP APIs, teams use Async I/O (AsyncDataStream) to run many in-flight requests per subtask instead of burning extra Kafka partitions or cluster slots.  
+2. Scaling keyBy() cleanly (and surviving skew)
+keyBy() doesn’t depend on Kafka’s partitioning at all—Flink hashes each key into a key group.  
+Set maxParallelism high on day one. It determines the fixed number of key groups and cannot be changed without starting fresh state. Teams often pick a highly divisible number (like 120, 240, 360, or 720) or a power of 2 (like 256) so key groups split evenly across subtasks when rescaling.  
+Fix hot-key skew in code, not with more nodes. If one userId or country generates most of your traffic, raising parallelism leaves one subtask maxed out while others sit idle. The standard fixes are salted keys / two-phase aggregation (append a random salt to the key for a partial pre-aggregate, then strip the salt for the final aggregate) or routing known hot keys to a dedicated path.  
+3. Replacing manual KPU management
+On AWS Managed Service for Apache Flink, default autoscaling watches container CPU (≥ 75% for 15 minutes) and doubles global parallelism and KPUs—which triggers a restart and often over-provisions the Kafka source. Companies typically handle this in one of two ways:  
+On AWS Managed Flink: Explicitly pin per-operator parallelism in code (source at partition count, heavy keyBy() higher) and tune ParallelismPerKPU (up to 8) for I/O-bound workloads so fewer KPUs run more subtasks.  
+On Kubernetes (most common at scale): Move to the Flink Kubernetes Operator Autoscaler with the Adaptive Scheduler. Instead of coarse CPU-based KPU doubling, it evaluates per-vertex busyTimeMsPerSecond and scales only the bottleneck operator while respecting both Kafka partition ceilings and key-group divisors.  
