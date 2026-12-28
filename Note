@@ -14,3 +14,13 @@ Fix hot-key skew in code, not with more nodes. If one userId or country generate
 On AWS Managed Service for Apache Flink, default autoscaling watches container CPU (≥ 75% for 15 minutes) and doubles global parallelism and KPUs—which triggers a restart and often over-provisions the Kafka source. Companies typically handle this in one of two ways:  
 On AWS Managed Flink: Explicitly pin per-operator parallelism in code (source at partition count, heavy keyBy() higher) and tune ParallelismPerKPU (up to 8) for I/O-bound workloads so fewer KPUs run more subtasks.  
 On Kubernetes (most common at scale): Move to the Flink Kubernetes Operator Autoscaler with the Adaptive Scheduler. Instead of coarse CPU-based KPU doubling, it evaluates per-vertex busyTimeMsPerSecond and scales only the bottleneck operator while respecting both Kafka partition ceilings and key-group divisors.  
+
+
+
+Hi team,
+​We moved our PyFlink job from process mode to thread mode for lower latency. Because thread mode shares one CPython GIL per TaskManager JVM, our current setup (70 slots / 10 TMs = 7 slots per TM) hits GIL contention. Switching to 1 slot per TM fixes this without changing KPUs or adding AWS cost.
+​Since AWS only lets you change taskmanager.numberOfTaskSlots via Support, could you please raise this ticket?
+​Service: Managed Service for Apache Flink (Technical Support)
+​Subject: Set taskmanager.numberOfTaskSlots: 1 for <app-name>
+​Body: Please override taskmanager.numberOfTaskSlots: 1 for <app-name> in <region> to avoid GIL contention in PyFlink thread mode. Please coordinate before restarting.
+​Thanks!
